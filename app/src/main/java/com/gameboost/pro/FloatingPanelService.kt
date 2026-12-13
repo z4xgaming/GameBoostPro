@@ -1,186 +1,224 @@
 package com.gameboost.pro
 
-import android.app.*
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
-import android.os.*
-import android.provider.Settings
-import android.view.*
-import android.widget.*
-import androidx.core.app.NotificationCompat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 
 class FloatingPanelService : Service() {
-    private lateinit var wm: WindowManager
-    private lateinit var view: View
-    private lateinit var panel: View
-    private lateinit var tvRam: TextView
-    private lateinit var params: WindowManager.LayoutParams
-    private val handler = Handler(Looper.getMainLooper())
 
-    private val run = object : Runnable {
-        override fun run() { updateRam(); handler.postDelayed(this, 3000) }
+    private lateinit var windowManager: WindowManager
+    private var floatingView: View? = null
+    private var appLockMonitor: AppLockMonitor? = null
+    private var isLockActive = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var statsTv: TextView? = null
+
+    private val ramUpdater = object : Runnable {
+        override fun run() {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val freeMb = mi.availMem / (1024 * 1024)
+            val lockTag = if (isLockActive) "LOCK:ON" else "LOCK:OFF"
+            statsTv?.text = "RAM: ${freeMb}MB • $lockTag"
+            handler.postDelayed(this, 2500)
+        }
     }
+
+    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(1002, notif())
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        show()
-        handler.post(run)
+        startForegroundNotification()
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        appLockMonitor = AppLockMonitor(this, windowManager)
+        buildOverlay()
+        handler.post(ramUpdater)
     }
 
-    private fun show() {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else WindowManager.LayoutParams.TYPE_PHONE
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val enableLock = intent?.getBooleanExtra("app_lock_enabled", false) ?: isLockActive
+        setAppLockState(enableLock)
+        return START_STICKY
+    }
 
-        params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT)
-        params.gravity = Gravity.TOP or Gravity.START
-        params.x = 50
-        params.y = 300
+    private fun setAppLockState(enable: Boolean) {
+        isLockActive = enable
+        if (enable) {
+            appLockMonitor?.start()
+        } else {
+            appLockMonitor?.stop()
+        }
+        buildOverlay()
+    }
 
-        view = (getSystemService(LAYOUT_INFLATER_SERVICE) as LayoutInflater)
-            .inflate(R.layout.floating_panel, null)
+    private fun buildOverlay() {
+        removeOverlay()
 
-        panel = view.findViewById(R.id.panel)
-        tvRam = view.findViewById(R.id.tvRamInfo)
-        val btn = view.findViewById<ImageView>(R.id.floatingBtn)
-        
-        val bb = view.findViewById<Button>(R.id.btnBoost)
-        val btnBattery = view.findViewById<Button>(R.id.btnBattery)
-        val btnCool = view.findViewById<Button>(R.id.btnCool)
-        val btnDnd = view.findViewById<Button>(R.id.btnDnd)
-        val bc = view.findViewById<Button>(R.id.btnClose)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 18, 24, 18)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E60B1120"))
+                cornerRadius = 24f
+                setStroke(2, Color.parseColor("#22D3EE"))
+            }
+        }
 
-        // Drag & Tap Logic Fix
-        var iX = 0; var iY = 0; var tX = 0f; var tY = 0f; var mv = false
-        btn.setOnTouchListener { _, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { iX = params.x; iY = params.y; tX = e.rawX; tY = e.rawY; mv = false; false }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (e.rawX - tX).toInt(); val dy = (e.rawY - tY).toInt()
-                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) mv = true
-                    params.x = iX + dx; params.y = iY + dy; wm.updateViewLayout(view, params); true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!mv) {
-                        if (panel.visibility == View.GONE) {
-                            panel.visibility = View.VISIBLE
-                            // Button touches allow karne ke liye flag change
-                            params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            wm.updateViewLayout(view, params)
-                        } else {
-                            panel.visibility = View.GONE
-                            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            wm.updateViewLayout(view, params)
-                        }
+        val header = TextView(this).apply {
+            text = "⚡ GAME BOOST PRO"
+            setTextColor(Color.parseColor("#22D3EE"))
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }
+
+        statsTv = TextView(this).apply {
+            text = "RAM: -- MB"
+            setTextColor(Color.parseColor("#4ADE80"))
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(0, 4, 0, 10)
+        }
+
+        val cleanBtn = Button(this).apply {
+            text = "🧹 CLEAN RAM (2GB)"
+            textSize = 10f
+            setOnClickListener {
+                val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                for (app in packageManager.getInstalledApplications(0)) {
+                    if (app.packageName != packageName) {
+                        try { am.killBackgroundProcesses(app.packageName) } catch (_: Exception) {}
                     }
+                }
+                System.gc()
+                Toast.makeText(this@FloatingPanelService, "Background RAM Cleared!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val lockToggleBtn = Button(this).apply {
+            text = if (isLockActive) "🔒 APP LOCK: ON" else "🔓 APP LOCK: OFF"
+            textSize = 10f
+            setOnClickListener {
+                setAppLockState(!isLockActive)
+                Toast.makeText(
+                    this@FloatingPanelService,
+                    if (isLockActive) "App Lock Shield Enabled" else "App Lock Shield Disabled",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        val batteryBtn = Button(this).apply {
+            text = "🔋 BATTERY GUARD"
+            textSize = 10f
+            setOnClickListener {
+                ContentResolver.setMasterSyncAutomatically(false)
+                Toast.makeText(this@FloatingPanelService, "Battery Saver Active (Sync Off)", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val hideBtn = Button(this).apply {
+            text = "❌ CLOSE PANEL"
+            textSize = 10f
+            setOnClickListener { stopSelf() }
+        }
+
+        panel.addView(header)
+        panel.addView(statsTv)
+        panel.addView(cleanBtn)
+        panel.addView(lockToggleBtn)
+        panel.addView(batteryBtn)
+        panel.addView(hideBtn)
+
+        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else
+            @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            flag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 30
+            y = 180
+        }
+
+        var ix = 0; var iy = 0; var tx = 0f; var ty = 0f
+        header.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { ix = params.x; iy = params.y; tx = e.rawX; ty = e.rawY; true }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = ix + (e.rawX - tx).toInt()
+                    params.y = iy + (e.rawY - ty).toInt()
+                    windowManager.updateViewLayout(panel, params)
                     true
                 }
                 else -> false
             }
         }
 
-        // 🧹 Lag Fix
-        bb.setOnClickListener {
-            try {
-                val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
-                var k = 0
-                am.runningAppProcesses?.forEach { info ->
-                    if (info.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
-                        && info.processName != packageName) {
-                        am.killBackgroundProcesses(info.processName); k++
-                    }
-                }
-                Toast.makeText(this, "🧹 Lag Fix Done! $k apps closed.", Toast.LENGTH_SHORT).show()
-                updateRam()
-            } catch (e: Exception) { Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
-        }
-
-        // 🔋 Battery Saver
-        btnBattery.setOnClickListener {
-            try {
-                if (Settings.System.canWrite(this)) {
-                    Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 40)
-                    Toast.makeText(this, "🔋 Battery Saver ON (Low Brightness)", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, "Settings permission allow karein!", Toast.LENGTH_LONG).show()
-                    val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
-                    intent.data = android.net.Uri.parse("package:$packageName")
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
-                }
-            } catch (e: Exception) { Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
-        }
-
-        // ❄️ Cool Down
-        btnCool.setOnClickListener {
-            try {
-                if (Settings.System.canWrite(this)) {
-                    Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 30)
-                    Settings.Global.putFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-                    Settings.Global.putFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 0f)
-                    Settings.Global.putFloat(contentResolver, Settings.Global.WINDOW_ANIMATION_SCALE, 0f)
-                    Toast.makeText(this, "❄️ Cooling Down! Phone thanda hoga.", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) { Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
-        }
-
-        // 🔕 DND
-        btnDnd.setOnClickListener {
-            try {
-                val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-                if (nm.isNotificationPolicyAccessGranted) {
-                    nm.setInterruptionFilter(
-                        if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL)
-                            NotificationManager.INTERRUPTION_FILTER_PRIORITY
-                        else NotificationManager.INTERRUPTION_FILTER_ALL
-                    )
-                    Toast.makeText(this, "🔕 DND Toggled", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, "DND permission missing", Toast.LENGTH_SHORT).show()
-                    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            } catch (e: Exception) { Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
-        }
-
-        // Close
-        bc.setOnClickListener { 
-            panel.visibility = View.GONE 
-            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            wm.updateViewLayout(view, params)
-        }
-        
-        wm.addView(view, params)
+        floatingView = panel
+        windowManager.addView(panel, params)
     }
 
-    private fun updateRam() {
-        try {
-            val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
-            val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
-            tvRam.text = "RAM: ${(mi.totalMem-mi.availMem)/(1024*1024)}/${mi.totalMem/(1024*1024)} MB"
-        } catch (_: Exception) {}
+    private fun removeOverlay() {
+        floatingView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+            floatingView = null
+        }
+    }
+
+    private fun startForegroundNotification() {
+        val id = "gb_pro_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(id, "Game Boost Pro", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+        val n = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, id)
+                .setContentTitle("Game Boost Pro Active")
+                .setContentText("2GB RAM Optimizer & Overlay Running")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setContentTitle("Game Boost Pro Active")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .build()
+        }
+        startForeground(202, n)
     }
 
     override fun onDestroy() {
-        super.onDestroy(); handler.removeCallbacks(run)
-        if (::view.isInitialized) try { wm.removeView(view) } catch (_: Exception) {}
-    }
-    override fun onBind(i: Intent?): IBinder? = null
-
-    private fun notif(): Notification {
-        val ch = "f"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(ch) == null)
-                nm.createNotificationChannel(NotificationChannel(ch, "F", NotificationManager.IMPORTANCE_LOW))
-        }
-        return NotificationCompat.Builder(this, ch).setContentTitle("GameBoost Active")
-            .setSmallIcon(R.drawable.user_icon).setOngoing(true).build()
+        appLockMonitor?.stop()
+        appLockMonitor = null
+        handler.removeCallbacks(ramUpdater)
+        removeOverlay()
+        super.onDestroy()
     }
 }
