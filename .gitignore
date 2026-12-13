@@ -36,4 +36,4 @@ ehthumbs.db
 Thumbs.db
 
 # Android Profiling
-*.hprof
+*.hprof!gradle/wrapper/gradle-wrapper.jar
