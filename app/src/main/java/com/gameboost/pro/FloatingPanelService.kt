@@ -15,8 +15,9 @@ class FloatingPanelService : Service() {
     private lateinit var view: View
     private lateinit var panel: View
     private lateinit var tvRam: TextView
+    private lateinit var params: WindowManager.LayoutParams
     private val handler = Handler(Looper.getMainLooper())
-    
+
     private val run = object : Runnable {
         override fun run() { updateRam(); handler.postDelayed(this, 3000) }
     }
@@ -33,44 +34,59 @@ class FloatingPanelService : Service() {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else WindowManager.LayoutParams.TYPE_PHONE
-            
-        val p = WindowManager.LayoutParams(
+
+        params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
-        p.gravity = Gravity.TOP or Gravity.START; p.x = 50; p.y = 300
-        
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT)
+        params.gravity = Gravity.TOP or Gravity.START; params.x = 50; params.y = 300
+
         view = (getSystemService(LAYOUT_INFLATER_SERVICE) as LayoutInflater)
             .inflate(R.layout.floating_panel, null)
-            
+
         panel = view.findViewById(R.id.panel)
         tvRam = view.findViewById(R.id.tvRamInfo)
         val btn = view.findViewById<ImageView>(R.id.floatingBtn)
+        
+        // Buttons
         val bb = view.findViewById<Button>(R.id.btnBoost)
         val btnBattery = view.findViewById<Button>(R.id.btnBattery)
         val btnCool = view.findViewById<Button>(R.id.btnCool)
         val btnDnd = view.findViewById<Button>(R.id.btnDnd)
         val bc = view.findViewById<Button>(R.id.btnClose)
 
-        // Bubble Drag & Tap logic
+        // Drag & Tap logic
         var iX = 0; var iY = 0; var tX = 0f; var tY = 0f; var mv = false
         btn.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { iX = p.x; iY = p.y; tX = e.rawX; tY = e.rawY; mv = false; false }
+                MotionEvent.ACTION_DOWN -> { iX = params.x; iY = params.y; tX = e.rawX; tY = e.rawY; mv = false; false }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (e.rawX - tX).toInt(); val dy = (e.rawY - tY).toInt()
-                    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) mv = true
-                    p.x = iX + dx; p.y = iY + dy; wm.updateViewLayout(view, p); true
+                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) mv = true
+                    params.x = iX + dx; params.y = iY + dy; wm.updateViewLayout(view, params); true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!mv) panel.visibility = if (panel.visibility == View.GONE) View.VISIBLE else View.GONE
+                    if (!mv) {
+                        if (panel.visibility == View.GONE) {
+                            panel.visibility = View.VISIBLE
+                            // Panel khulte hi touch allow karo taaki buttons dab sakein
+                            params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            wm.updateViewLayout(view, params)
+                        } else {
+                            panel.visibility = View.GONE
+                            // Panel band hote hi wapas focus hatao
+                            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            wm.updateViewLayout(view, params)
+                        }
+                    }
                     true
                 }
                 else -> false
             }
         }
 
-        // 1. Lag Fix Button
+        // 1. Lag Fix
         bb.setOnClickListener {
             try {
                 val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
@@ -83,42 +99,39 @@ class FloatingPanelService : Service() {
                 }
                 Toast.makeText(this, "🧹 Lag Fix Done! $k apps closed.", Toast.LENGTH_SHORT).show()
                 updateRam()
-            } catch (e: Exception) { Toast.makeText(this, "Error clearing RAM", Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {}
         }
 
-        // 2. Battery Saver Button
+        // 2. Battery Saver
         btnBattery.setOnClickListener {
             try {
                 if (Settings.System.canWrite(this)) {
-                    Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 40) // 15% brightness
-                    Toast.makeText(this, "🔋 Battery Saver ON (Brightness Low)", Toast.LENGTH_SHORT).show()
+                    Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 40)
+                    Toast.makeText(this, "🔋 Battery Saver ON", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(this, "Please allow 'Modify system settings' in App Settings", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Settings permission allow karein!", Toast.LENGTH_LONG).show()
                     val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
                     intent.data = android.net.Uri.parse("package:$packageName")
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(intent)
                 }
-            } catch (e: Exception) { Toast.makeText(this, "Could not change brightness", Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {}
         }
 
-        // 3. Cool Down Button
+        // 3. Cool Down
         btnCool.setOnClickListener {
             try {
-                // Brightness kam + Animations off (Phone thanda rahega)
                 if (Settings.System.canWrite(this)) {
                     Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 30)
                     Settings.Global.putFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
                     Settings.Global.putFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 0f)
                     Settings.Global.putFloat(contentResolver, Settings.Global.WINDOW_ANIMATION_SCALE, 0f)
-                    Toast.makeText(this, "❄️ Cooling Down! Phone thanda hoga.", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, "Permission needed to cool down", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "❄️ Phone Cooled Down!", Toast.LENGTH_SHORT).show()
                 }
-            } catch (e: Exception) { Toast.makeText(this, "Error cooling", Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {}
         }
 
-        // 4. DND Button
+        // 4. DND
         btnDnd.setOnClickListener {
             try {
                 val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -130,15 +143,18 @@ class FloatingPanelService : Service() {
                     )
                     Toast.makeText(this, "🔕 DND Toggled", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(this, "DND permission missing", Toast.LENGTH_SHORT).show()
                     startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             } catch (e: Exception) {}
         }
 
-        // Close
-        bc.setOnClickListener { stopSelf() }
-        wm.addView(view, p)
+        bc.setOnClickListener { 
+            panel.visibility = View.GONE 
+            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            wm.updateViewLayout(view, params)
+        }
+        
+        wm.addView(view, params)
     }
 
     private fun updateRam() {
