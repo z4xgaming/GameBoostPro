@@ -23,9 +23,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Decode persistent debug keystore if secret exists
-        if: ${{ secrets.KEYSTORE_B64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        if: env.KEYSTORE_B64 != ''
         run: |
-          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/debug.keystore
+          echo "$KEYSTORE_B64" | base64 -d > app/debug.keystore
           ls -lh app/debug.keystore
 
       - name: Build Debug APK
