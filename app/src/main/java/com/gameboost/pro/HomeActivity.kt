@@ -1,5 +1,6 @@
 package com.gameboost.pro
 import android.app.ActivityManager
+import androidx.core.content.ContextCompat
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -60,7 +61,7 @@ class HomeActivity : AppCompatActivity() {
                 Uri.parse("package:$packageName")))
             Toast.makeText(this, "Overlay allow karo, phir tap karo", Toast.LENGTH_LONG).show(); return
         }
-        startForegroundService(Intent(this, FloatingPanelService::class.java))
+        ContextCompat.startForegroundService(this, Intent(this, FloatingPanelService::class.java))
     }
     private fun clean() {
         val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
