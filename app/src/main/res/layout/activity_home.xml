@@ -1,48 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="#0D1117">
-
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#0D1117">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="20dp">
-
-        <TextView android:id="@+id/tvGreeting"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#00E5FF" android:textSize="22sp"
-            android:textStyle="bold" android:layout_marginBottom="20dp"/>
-
+        android:orientation="vertical" android:padding="18dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="18dp">
+            <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                android:src="@drawable/user_icon" android:background="@drawable/float_bg"
+                android:padding="2dp" android:layout_marginEnd="12dp"/>
+            <TextView android:id="@+id/tvGreeting" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1"
+                android:textColor="#00E5FF" android:textSize="20sp" android:textStyle="bold"/>
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="#161B22"
-            android:padding="18dp" android:layout_marginBottom="16dp">
-
-            <TextView android:id="@+id/tvRam"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="#E6EDF3" android:textSize="15sp" android:layout_marginBottom="6dp"/>
-            <TextView android:id="@+id/tvBattery"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="#E6EDF3" android:textSize="15sp" android:layout_marginBottom="6dp"/>
-            <TextView android:id="@+id/tvStorage"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="#E6EDF3" android:textSize="15sp" android:layout_marginBottom="6dp"/>
-            <TextView android:id="@+id/tvCpuTemp"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="#E6EDF3" android:textSize="15sp"/>
+            android:padding="16dp" android:layout_marginBottom="14dp">
+            <TextView android:id="@+id/tvRam" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#E6EDF3"
+                android:textSize="14sp" android:layout_marginBottom="5dp"/>
+            <TextView android:id="@+id/tvBattery" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#E6EDF3"
+                android:textSize="14sp" android:layout_marginBottom="5dp"/>
+            <TextView android:id="@+id/tvStorage" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#E6EDF3"
+                android:textSize="14sp" android:layout_marginBottom="5dp"/>
+            <TextView android:id="@+id/tvCpuTemp" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#E6EDF3" android:textSize="14sp"/>
         </LinearLayout>
-
-        <Button android:id="@+id/btnQuickBoost"
+        <Button android:id="@+id/btnQuickBoost" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="⚡ BOOST NOW"
+            android:textStyle="bold" android:backgroundTint="#00E5FF"
+            android:textColor="#0D1117" android:padding="14dp" android:layout_marginBottom="10dp"/>
+        <Button android:id="@+id/btnFloating" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="🔥 FLOATING PANEL"
+            android:textStyle="bold" android:backgroundTint="#7C4DFF"
+            android:textColor="#FFFFFF" android:padding="14dp" android:layout_marginBottom="10dp"/>
+        <Button android:id="@+id/btnDnd" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="🔕 Toggle DND"
+            android:textColor="#E6EDF3" android:backgroundTint="#21262D"
+            android:padding="14dp" android:layout_marginBottom="20dp"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="🎮 YOUR GAMES" android:textColor="#E6EDF3" android:textSize="16sp"
+            android:textStyle="bold" android:layout_marginBottom="4dp"/>
+        <TextView android:id="@+id/tvGamesCount" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:textColor="#8B949E"
+            android:textSize="11sp" android:layout_marginBottom="10dp"/>
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvGames"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="BOOST NOW" android:textStyle="bold"
-            android:textSize="16sp" android:backgroundTint="#00E5FF"
-            android:textColor="#0D1117" android:padding="16dp" android:layout_marginBottom="10dp"/>
-
-        <Button android:id="@+id/btnDnd"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Toggle DND" android:textColor="#E6EDF3"
-            android:backgroundTint="#21262D" android:padding="14dp" android:layout_marginBottom="10dp"/>
-
-        <Button android:id="@+id/btnLogout"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Logout" android:textColor="#F85149"
-            android:backgroundTint="#21262D" android:padding="14dp"/>
+            android:nestedScrollingEnabled="false"/>
+        <TextView android:id="@+id/tvNoGames" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Koi game nahi mila"
+            android:textColor="#8B949E" android:gravity="center" android:padding="20dp"
+            android:visibility="gone"/>
+        <Button android:id="@+id/btnLogout" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Logout"
+            android:textColor="#F85149" android:backgroundTint="#21262D"
+            android:padding="14dp" android:layout_marginTop="20dp"/>
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

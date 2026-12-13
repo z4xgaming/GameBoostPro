@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center"
+    android:padding="10dp" android:layout_margin="6dp" android:background="#161B22">
+    <FrameLayout android:layout_width="72dp" android:layout_height="72dp">
+        <ImageView android:id="@+id/imgGame" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:scaleType="centerCrop"
+            android:background="#0D1117" android:padding="4dp"/>
+        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/user_icon" android:layout_gravity="bottom|end"
+            android:background="@drawable/float_bg"/>
+    </FrameLayout>
+    <TextView android:id="@+id/tvGameName" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textColor="#E6EDF3"
+        android:textSize="11sp" android:maxLines="2" android:ellipsize="end"
+        android:gravity="center" android:layout_marginTop="6dp"/>
+</LinearLayout>
